@@ -37,14 +37,8 @@ El código (`DT-XXXXXX`, de `@dotrino/verifier`) vale 5 minutos y es de un solo 
 
 ## Uso
 
-```sh
-npm ci
-node bin/cli.js enroll '<invitación>'      # lo empareja como un aparato de tu cuenta
-node bin/cli.js serve --user <tu usuario de TikTok>
-```
-
-Mientras corre, abre gridgame en la misma cuenta: el chat del directo sale en pantalla. Si el
-directo no está en el aire, lo vuelve a mirar cada minuto.
+Cómo ponerlo en marcha y qué ve cada quien: [wiki, «Los juegos» → «Tu directo de TikTok en la
+partida»](https://wiki.dotrino.com/apps/juegos/).
 
 ## Desarrollo
 
