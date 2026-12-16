@@ -7,7 +7,7 @@ import { createHub } from '../src/hub.js'
 import { LinkBook } from '../src/links.js'
 import { normalize } from '../src/live.js'
 import { readStreamer } from '../src/config.js'
-import { T, OP, CODE_TTL_MS } from '../src/protocol.js'
+import { T, OP, CODE_TTL_MS, GIFT_AUD } from '../src/protocol.js'
 
 const STREAMER_PROFILE = 'perfil-del-streamer'
 
@@ -23,7 +23,8 @@ function setup () {
     send: async (pub, payload) => { sent.push({ pub, payload }) },
     // La petición de prueba dice su cuenta y su op; la de verdad la comprueba request.js.
     checkRequest: async (req, op) => (req?.op === op ? { ok: true, profile: req.profile } : { ok: false, reason: 'wrong-op' }),
-    registry: { verify: async (i) => { calls.push(['verify', i]) }, unverify: async (i) => { calls.push(['unverify', i]) } }
+    registry: { verify: async (i) => { calls.push(['verify', i]) }, unverify: async (i) => { calls.push(['unverify', i]) } },
+    signReceipt: async (data) => ({ data, signature: 'firma', publickey: 'agente', chain: [] })
   })
   return { hub, book, sent, calls, dir, advance: (ms) => { t += ms } }
 }
@@ -79,19 +80,22 @@ test('desenlazar quita el enlace aquí y en el registro', async () => {
   assert.deepEqual(last(sent).payload, { type: T.UNLINKED, removed: 1 })
 })
 
-test('solo la cuenta del agente se suscribe; los suscritos reciben cada evento con su perfil enlazado', async () => {
+test('la cuenta del agente ve todo el directo; otra cuenta, solo lo que hizo ella', async () => {
   const { hub, book, sent, advance } = setup()
-  await hub.onMessage('aparato-extraño', { type: T.SUBSCRIBE, req: { op: OP.SUBSCRIBE, profile: 'perfil-ana' } })
-  assert.equal(last(sent).payload.code, 'not-my-account')
+  await hub.onMessage('aparato-de-ana', { type: T.SUBSCRIBE, req: { op: OP.SUBSCRIBE, profile: 'perfil-ana' } })
+  assert.deepEqual(last(sent).payload, { type: T.STATUS, streamer: 'mi_live', connected: false, mine: false })
+  await hub.onMessage('aparato-de-beto', { type: T.SUBSCRIBE, req: { op: OP.SUBSCRIBE, profile: 'perfil-beto' } })
   await hub.onMessage('pc-del-streamer', { type: T.SUBSCRIBE, req: { op: OP.SUBSCRIBE, profile: STREAMER_PROFILE } })
-  assert.deepEqual(last(sent).payload, { type: T.STATUS, streamer: 'mi_live', connected: false })
+  assert.deepEqual(last(sent).payload, { type: T.STATUS, streamer: 'mi_live', connected: false, mine: true })
 
   book.set('6800000000000000001', { profile: 'perfil-ana', uniqueId: 'ana_tt', nickname: 'Ana' }, 1)
   sent.length = 0
   await hub.onLiveEvent({ kind: 'gift', user: { userId: '6800000000000000001', uniqueId: 'ana_tt', nickname: 'Ana' }, gift: { id: 5655, name: 'Rose', count: 3, diamonds: 1 } })
   await hub.onLiveEvent(chat('6800000000000000002', 'hola', 'beto'))
-  assert.deepEqual(sent.map((s) => [s.pub, s.payload.ev.kind, s.payload.profile]), [['pc-del-streamer', 'gift', 'perfil-ana'], ['pc-del-streamer', 'chat', null]])
-  assert.ok(!sent.some((s) => s.pub === 'aparato-extraño'))
+  assert.deepEqual(sent.map((s) => [s.pub, s.payload.ev.kind, s.payload.profile]).sort(), [
+    ['aparato-de-ana', 'gift', 'perfil-ana'], ['pc-del-streamer', 'chat', null], ['pc-del-streamer', 'gift', 'perfil-ana']
+  ])
+  assert.ok(!sent.some((s) => s.pub === 'aparato-de-beto'), 'beto no ve lo de los demás')
 
   advance(10 * 60 * 1000)
   sent.length = 0
@@ -127,4 +131,20 @@ test('el @ del directo: de --user o de TIKTOK_USER, con o sin @ o URL', () => {
   assert.equal(readStreamer({}, ['--user', '@mi_live']), 'mi_live')
   assert.equal(readStreamer({ TIKTOK_USER: 'https://www.tiktok.com/@mi.live/live' }, []), 'mi.live')
   assert.throws(() => readStreamer({}, []), /TIKTOK_USER/)
+})
+
+test('un regalo de alguien enlazado sale con su recibo, firmado por la cuenta del agente', async () => {
+  const { hub, book, sent } = setup()
+  book.set('111', { profile: 'perfil-ana', uniqueId: 'ana_tt', nickname: 'Ana' }, 1)
+  await hub.onMessage('aparato-de-ana', { type: T.SUBSCRIBE, req: { op: OP.SUBSCRIBE, profile: 'perfil-ana' } })
+  sent.length = 0
+  await hub.onLiveEvent({ kind: 'gift', user: { userId: '111', uniqueId: 'ana_tt', nickname: 'Ana' }, gift: { id: 5655, name: 'Rose', count: 3, diamonds: 1 } })
+  await hub.onLiveEvent({ kind: 'gift', user: { userId: '999', uniqueId: 'otro', nickname: 'Otro' }, gift: { id: 5655, name: 'Rose', count: 1, diamonds: 1 } })
+  assert.equal(sent.length, 1, 'el regalo de alguien sin enlazar no le llega a Ana')
+  const r = sent[0].payload.receipt.data
+  assert.equal(r.aud, GIFT_AUD)
+  assert.equal(r.to, 'perfil-ana')
+  assert.equal(r.streamer, 'mi_live')
+  assert.deepEqual(r.gift, { name: 'Rose', count: 3, diamonds: 1 })
+  assert.ok(r.id && !('exp' in r), 'tiene id y no caduca')
 })

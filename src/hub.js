@@ -12,7 +12,8 @@
  *      (`verify`) y se lo decimos a su aparato.
  */
 import { makeChallengeCode, findChallengeCode } from '@dotrino/verifier'
-import { T, OP, CODE_TTL_MS, SUBSCRIBE_TTL_MS } from './protocol.js'
+import { randomUUID } from 'node:crypto'
+import { T, OP, CODE_TTL_MS, SUBSCRIBE_TTL_MS, GIFT_AUD } from './protocol.js'
 import { describe } from './errors.js'
 
 /** @typedef {import('./protocol.js').LiveEvent} LiveEvent */
@@ -27,13 +28,14 @@ import { describe } from './errors.js'
  * @param {(req: unknown, op: string, fromPub: string) => Promise<Checked>} o.checkRequest
  * @param {{ verify: (i: { subject: string, channel: string }) => Promise<unknown>,
  *   unverify: (i: { subject: string, verifier: string, channel: string }) => Promise<unknown> }} o.registry
+ * @param {(data: object) => Promise<object>} o.signReceipt   firma con la cuenta del agente (`{ data, signature, publickey, chain }`)
  * @param {() => number} [o.now]
  * @param {(m: string) => void} [o.log]
  */
-export function createHub ({ streamer, myProfile, book, send, checkRequest, registry, now = Date.now, log = console.log }) {
+export function createHub ({ streamer, myProfile, book, send, checkRequest, registry, signReceipt, now = Date.now, log = console.log }) {
   /** @type {Map<string, { profile: string, device: string, exp: number }>} código → quién lo pidió */
   const pending = new Map()
-  /** @type {Map<string, number>} aparato suscrito → hasta cuándo */
+  /** @type {Map<string, { profile: string, exp: number }>} aparato suscrito → de qué cuenta y hasta cuándo */
   const subscribers = new Map()
   let connected = false
 
@@ -43,13 +45,19 @@ export function createHub ({ streamer, myProfile, book, send, checkRequest, regi
   const prune = () => {
     const t = now()
     for (const [c, p] of pending) if (p.exp <= t) pending.delete(c)
-    for (const [d, exp] of subscribers) if (exp <= t) subscribers.delete(d)
+    for (const [d, sub] of subscribers) if (sub.exp <= t) subscribers.delete(d)
   }
 
-  /** @param {object} payload */
-  const toSubscribers = (payload) => {
+  /**
+   * A los suscritos. `about`: el perfil enlazado con quien lo hizo. La cuenta del agente lo
+   * recibe todo; cualquier otra, solo lo que hizo ella (sus regalos, para su propia partida).
+   * @param {object} payload @param {string | null | undefined} [about]  `undefined` = es para todos
+   */
+  const toSubscribers = (payload, about) => {
     prune()
-    for (const d of subscribers.keys()) reply(d, payload)
+    for (const [d, sub] of subscribers) {
+      if (sub.profile === myProfile || about === undefined || (about && sub.profile === about)) reply(d, payload)
+    }
   }
 
   /** @param {string} from @param {any} payload */
@@ -61,10 +69,10 @@ export function createHub ({ streamer, myProfile, book, send, checkRequest, regi
     if (!chk.ok) return reply(from, { type: T.ERROR, code: 'bad-request', about: chk.reason })
 
     if (op === OP.SUBSCRIBE) {
-      // Lo que pasa en el directo (con qué perfil está enlazado cada quien) es del que transmite.
-      if (chk.profile !== myProfile) return reply(from, { type: T.ERROR, code: 'not-my-account', about: 'only the account of this agent can follow the live' })
-      subscribers.set(from, now() + SUBSCRIBE_TTL_MS)
-      return reply(from, { type: T.STATUS, streamer, connected })
+      // Cualquiera se suscribe, pero lo que recibe depende de quién es: la cuenta del agente
+      // ve todo el directo; los demás, solo lo suyo (toSubscribers).
+      subscribers.set(from, { profile: chk.profile, exp: now() + SUBSCRIBE_TTL_MS })
+      return reply(from, { type: T.STATUS, streamer, connected, mine: chk.profile === myProfile })
     }
 
     if (op === OP.LINK) {
@@ -103,14 +111,21 @@ export function createHub ({ streamer, myProfile, book, send, checkRequest, regi
     }
     book.touch(ev.user)
     const link = book.byUser(ev.user.userId)
-    toSubscribers({ type: T.EVENT, ev, profile: link ? link.profile : null, ts: now() })
+    // Un regalo de alguien enlazado lleva su recibo firmado: es lo que le da el objeto en SU partida.
+    /** @type {object | null} */
+    let receipt = null
+    if (link && ev.kind === 'gift' && ev.gift) {
+      receipt = await signReceipt({ aud: GIFT_AUD, v: 1, id: randomUUID(), to: link.profile, streamer, gift: { name: ev.gift.name, count: ev.gift.count, diamonds: ev.gift.diamonds }, iat: now() })
+        .catch((e) => { log(`[tiktok-live] gift not signed: ${describe(e)}`); return null })
+    }
+    toSubscribers({ type: T.EVENT, ev, profile: link ? link.profile : null, ...(receipt ? { receipt } : {}), ts: now() }, link ? link.profile : null)
   }
 
   /** @param {boolean} on */
   function setConnected (on) {
     if (on === connected) return
     connected = on
-    toSubscribers({ type: T.STATUS, streamer, connected })
+    for (const [d, sub] of subscribers) reply(d, { type: T.STATUS, streamer, connected, mine: sub.profile === myProfile })
   }
 
   return { onMessage, onLiveEvent, setConnected, _pending: pending, _subscribers: subscribers }

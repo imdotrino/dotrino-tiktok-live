@@ -5,14 +5,16 @@
  * así el agente sabe de qué CUENTA es quien pide, no solo de qué aparato.
  *
  * De la app al agente:
- *   tiktok_live_subscribe  { req }   op:'tiktok-live-subscribe'. Solo la cuenta del agente.
- *                                    Se repite cada SUBSCRIBE_EVERY_MS; sin eso, caduca.
+ *   tiktok_live_subscribe  { req }   op:'tiktok-live-subscribe'. Cualquiera. La cuenta del agente
+ *                                    recibe todo el directo; otra cuenta, solo lo que hizo ella
+ *                                    (sus regalos, para su propia partida). Se repite cada
+ *                                    SUBSCRIBE_EVERY_MS; sin eso, caduca.
  *   tiktok_link_request    { req }   op:'tiktok-link'. Cualquiera: pide un código.
  *   tiktok_unlink          { req }   op:'tiktok-unlink'. Quita el enlace de esa cuenta.
  *
  * Del agente a la app:
- *   tiktok_live_status     { streamer, connected }
- *   tiktok_live_event      { ev: LiveEvent, profile: string | null, ts }   a los suscritos
+ *   tiktok_live_status     { streamer, connected, mine }   mine: eres la cuenta del agente
+ *   tiktok_live_event      { ev: LiveEvent, profile: string | null, ts }   a los suscritos (ver arriba)
  *   tiktok_link_code       { code, exp, streamer }
  *   tiktok_linked          { uniqueId, nickname }
  *   tiktok_unlinked        { removed }
@@ -61,3 +63,16 @@ export const audienceOf = (agentPub) => 'dotrino-tiktok-live:' + agentPub
  * @property {{ id: number, name: string, count: number, diamonds: number }} [gift]   gift: diamonds = por unidad
  * @property {number} [likes]                                   like
  */
+
+/**
+ * EL RECIBO DE UN REGALO. Lo firma la CUENTA del que transmite (su agente, con la cadena de
+ * selladores): «el perfil `to` me mandó `gift` en mi directo». No es de Dotrino: cualquiera
+ * que levante su propio agente firma los suyos, y quien lo lee ve de quién viene.
+ *
+ *   { data: { aud: GIFT_AUD, v: 1, id, to, streamer, gift: { name, count, diamonds }, iat },
+ *     signature, publickey, chain }
+ *
+ * Sin `exp`: lo regalado no caduca. Se comprueba con `verifySignedFor({ ..., audience: GIFT_AUD })`.
+ */
+export const GIFT_AUD = 'dotrino-live-gift'
+

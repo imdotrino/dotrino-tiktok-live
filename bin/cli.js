@@ -80,6 +80,11 @@ async function serve () {
   const book = new LinkBook(dir)
   const hub = createHub({
     streamer, myProfile, book, registry, log,
+    signReceipt: async (data) => {
+      const r = await id.signData(data)
+      if (!r.chain) throw codeError('no-chain', 'this agent cannot prove which account it belongs to (no sealer chain)')
+      return { data, signature: r.signature, publickey: r.publickey, chain: r.chain }
+    },
     send: (pub, payload) => client.sendSealed([pub], payload),
     checkRequest: requestChecker(audienceOf(link.device.publickey))
   })

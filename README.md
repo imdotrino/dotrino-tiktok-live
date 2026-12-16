@@ -9,11 +9,16 @@ Lleva tu **directo de TikTok** a **[gridgame](https://gridgame.dotrino.com)**:
   gridgame, lo escribe en el chat de tu directo y queda enlazado. Desde ahí, lo que hace en el
   directo (un comentario, un regalo) se sabe de qué perfil es.
 - **El enlace es permanente** hasta que esa persona lo quita, o lo quitas tú.
+- **Sus regalos van a SU partida.** A quien tiene el TikTok enlazado, el agente le manda solo sus
+  regalos, cada uno con un **recibo firmado por tu cuenta** (`GIFT_AUD` en `src/protocol.js`):
+  «el perfil X me mandó 3 Rosas en mi directo». El recibo no caduca y entra en su inventario.
+  No es de Dotrino: cualquier streamer que levante su agente firma los suyos.
 
 ## Qué ve quién
 
 - **El enlace (qué cuenta de TikTok es qué perfil) lo tiene solo este agente**, cifrado en su
-  disco. Lo que pasa en el directo con el perfil enlazado lo reciben solo tus aparatos.
+  disco. Todo el directo, con el perfil enlazado, lo reciben solo tus aparatos; cada jugador
+  enlazado recibe solo lo que hizo él.
 - En el registro de reputación queda **«verificado en TikTok»**, firmado por tu cuenta, **sin el
   usuario de TikTok** (`@dotrino/reputation` `verify`). Quitar el enlace lo borra (`unverify`).
 - La conexión al directo la firma el servidor de **Euler Stream**, el de la librería
