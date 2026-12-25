@@ -1,6 +1,6 @@
 {
   "name": "@dotrino/tiktok-live",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "description": "Lleva el chat y los regalos de tu directo de TikTok a gridgame, y enlaza la cuenta de TikTok de quien te ve con su perfil de Dotrino con un código dicho en el chat.",
   "license": "MIT",
@@ -26,8 +26,7 @@
     "@dotrino/reputation": "0.13.0",
     "@dotrino/update": "0.19.0",
     "@dotrino/vault": "0.131.3",
-    "@dotrino/verifier": "0.4.0",
-    "tiktok-live-connector": "2.6.0"
+    "@dotrino/verifier": "0.4.0"
   },
   "optionalDependencies": {
     "@dotrino/webrtc": "0.1.1"

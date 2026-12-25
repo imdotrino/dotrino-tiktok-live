@@ -21,15 +21,15 @@ Lleva tu **directo de TikTok** a **[gridgame](https://gridgame.dotrino.com)**:
   enlazado recibe solo lo que hizo él.
 - En el registro de reputación queda **«verificado en TikTok»**, firmado por tu cuenta, **sin el
   usuario de TikTok** (`@dotrino/reputation` `verify`). Quitar el enlace lo borra (`unverify`).
-- La conexión al directo la firma el servidor de **Euler Stream**, el de la librería
-  [`tiktok-live-connector`](https://github.com/zerodytrash/TikTok-Live-Connector): ve a qué
-  directo te conectas. No ve nada de Dotrino. La librería **no es oficial**: TikTok no tiene una
-  API para leer un directo, y puede dejar de funcionar si TikTok cambia algo.
+- La conexión al directo va **directa a TikTok, sin terceros**: el agente entra como un
+  espectador anónimo, sin tu cuenta de TikTok ni tu sesión. TikTok ve la conexión desde tu IP.
+- El lector es propio ([`src/reader.js`](./src/reader.js)) y **no es oficial**: TikTok no tiene
+  una API para leer un directo, y puede dejar de funcionar si TikTok cambia algo.
 
 ## Cómo funciona
 
 ```
-TikTok (tu directo) → tiktok-live-connector → dotrino-tiktok-live → sellado → tu gridgame
+TikTok (tu directo) → dotrino-tiktok-live → sellado → tu gridgame
 quien te ve: gridgame → «enlazar» → código → lo escribe en el chat → enlazado
 ```
 
